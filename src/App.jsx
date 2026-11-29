@@ -61,6 +61,31 @@ const DUMMY_TXNS = [
   { daysAgo: 6, name: "McDonald's", detail: 'Eating out', amount: 16.30 },
 ];
 
+const PAYMENTS_KEY = 'mock-ui-payments';
+
+function loadPayments() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PAYMENTS_KEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((item) => ({ ...item, paidAt: new Date(item.paidAt) }))
+      .filter((item) => !Number.isNaN(item.paidAt.getTime()));
+  } catch {
+    return [];
+  }
+}
+
+function savePayments(list) {
+  try {
+    localStorage.setItem(PAYMENTS_KEY, JSON.stringify(list.map((item) => ({
+      ...item,
+      paidAt: item.paidAt.toISOString(),
+    }))));
+  } catch {
+    /* keep the in-memory list if storage is unavailable */
+  }
+}
+
 function spendingCycleLabel(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-AU', {
     timeZone: 'Australia/Sydney',
@@ -120,7 +145,7 @@ export default function App() {
   const [saveContact, setSaveContact] = useState(true);
   const [message, setMessage] = useState('');
   const [paidAt, setPaidAt] = useState(null);
-  const [payment, setPayment] = useState(null);
+  const [payments, setPayments] = useState(loadPayments);
 
   const update = (key, value) => setRecipient(prev => ({...prev, [key]: value}));
   const back = (target) => { setMessage(''); setScreen(target); };
@@ -136,12 +161,18 @@ export default function App() {
   };
   const confirmPayment = () => {
     const when = new Date();
-    setPaidAt(when);
-    setPayment({
+    const entry = {
+      id: `${when.getTime()}`,
       name: recipient.name,
       amount: recipient.amount,
-      description: recipient.description || 'PayID',
+      description: recipient.description || 'Service',
       paidAt: when,
+    };
+    setPaidAt(when);
+    setPayments((prev) => {
+      const next = [entry, ...prev];
+      savePayments(next);
+      return next;
     });
     setMessage('');
     setScreen('receipt');
@@ -307,14 +338,20 @@ export default function App() {
         <span><strong>Nothing scheduled in the next 7 days</strong><small>See future payments</small></span>
       </div>
       <div className="acct-tx">
-        {payment && <div className="acct-group">
-          <div className="acct-day">{sydDay(payment.paidAt)} {sydDateKey(payment.paidAt) === sydDateKey(new Date()) ? <em>Today</em> : null}</div>
-          <div className="acct-tx-row">
-            <span className="acct-avatar">{payment.name.trim().charAt(0).toUpperCase()}</span>
-            <span className="acct-tx-copy"><strong>PENDING: {payment.name}</strong><small>{payment.description}</small></span>
-            <b>-{money(payment.amount).replace(/^-/, '')}</b>
-          </div>
-        </div>}
+        {payments.reduce((groups, item) => {
+          const key = sydDateKey(item.paidAt);
+          const group = groups.find((entry) => entry.key === key);
+          if (group) group.items.push(item);
+          else groups.push({ key, paidAt: item.paidAt, items: [item] });
+          return groups;
+        }, []).map((group) => <div className="acct-group" key={group.key}>
+          <div className="acct-day">{sydDay(group.paidAt)} {group.key === sydDateKey(new Date()) ? <em>Today</em> : null}</div>
+          {group.items.map((item) => <div className="acct-tx-row" key={item.id}>
+            <span className="acct-avatar">{item.name.trim().charAt(0).toUpperCase()}</span>
+            <span className="acct-tx-copy"><strong>PENDING: {item.name}</strong><small>{item.description}</small></span>
+            <b>-{money(item.amount).replace(/^-/, '')}</b>
+          </div>)}
+        </div>)}
         {[1,2,3,4,5,6].map(day => <div className="acct-group" key={day}>
           <div className="acct-day">{sydDay(txDate(day))}</div>
           {DUMMY_TXNS.filter(tx => tx.daysAgo === day).map(tx => <div className="acct-tx-row" key={tx.name}>
