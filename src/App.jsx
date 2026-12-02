@@ -130,6 +130,13 @@ function formatMobile(value) {
   return digits ? `+61-${digits}` : '';
 }
 
+function displayPayId(tab, value) {
+  const raw = String(value || '').trim();
+  if (tab === 'Email' || raw.includes('@')) return raw;
+  if (tab === 'Mobile') return formatMobile(raw);
+  return raw;
+}
+
 function RoundButton({children, onClick, label}) {
   return <button className="round-button" aria-label={label} onClick={onClick}>{children}</button>;
 }
@@ -166,6 +173,7 @@ export default function App() {
       name: recipient.name,
       amount: recipient.amount,
       description: recipient.description || 'Service',
+      payId: displayPayId(tab, recipient.id),
       paidAt: when,
     };
     setPaidAt(when);
@@ -178,7 +186,7 @@ export default function App() {
     setScreen('receipt');
   };
 
-  const payId = tab === 'Mobile' ? formatMobile(recipient.id) : recipient.id;
+  const payId = displayPayId(tab, recipient.id);
 
   return <main className="app-shell">
     {screen === 'pin' && <section className="screen pin-screen">
@@ -348,7 +356,7 @@ export default function App() {
           <div className="acct-day">{sydDay(group.paidAt)} {group.key === sydDateKey(new Date()) ? <em>Today</em> : null}</div>
           {group.items.map((item) => <div className="acct-tx-row" key={item.id}>
             <span className="acct-avatar">{item.name.trim().charAt(0).toUpperCase()}</span>
-            <span className="acct-tx-copy"><strong>PENDING: {item.name}</strong><small>{item.description}</small></span>
+            <span className="acct-tx-copy"><strong>PENDING: {item.name}</strong><small>{item.payId?.includes('@') ? item.payId : item.description}</small></span>
             <b>-{money(item.amount).replace(/^-/, '')}</b>
           </div>)}
         </div>)}
